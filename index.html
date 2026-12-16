@@ -17,8 +17,36 @@
   body{
     margin:0; background:var(--bg); color:var(--txt);
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
-    font-size:15px; line-height:1.5; display:flex; flex-direction:column; height:100dvh; overflow:hidden;
+    font-size:15px; line-height:1.5; height:100dvh; overflow:hidden;
   }
+  #app-root{display:flex; flex-direction:column; height:100dvh}
+  #app-root[hidden],#gate[hidden]{display:none}
+
+  /* ── 입장 잠금 ──────────────────────────────────────── */
+  #gate{
+    position:fixed; inset:0; z-index:60; display:flex; align-items:center; justify-content:center;
+    padding:24px 20px; background:radial-gradient(circle at 50% 0%, #1d3054 0%, #0f172a 62%);
+  }
+  .gate-card{
+    width:100%; max-width:360px; background:var(--panel); border:1px solid var(--line);
+    border-radius:18px; padding:26px 22px 20px; box-shadow:0 24px 60px rgba(0,0,0,.5);
+  }
+  .gate-lock{font-size:32px; line-height:1; text-align:center}
+  .gate-title{margin:12px 0 4px; font-size:18px; font-weight:700; text-align:center; letter-spacing:.2px}
+  .gate-sub{margin:0; font-size:12.5px; color:var(--muted); text-align:center}
+  #gate-form{margin-top:18px; display:flex; flex-direction:column; gap:10px}
+  #gate-input{
+    background:var(--panel2); color:var(--txt); border:1px solid var(--line); border-radius:10px;
+    padding:12px 14px; font:inherit; font-size:16px; letter-spacing:.08em; text-align:center;
+  }
+  #gate-input::placeholder{letter-spacing:0; color:#6f83a3}
+  #gate-button{
+    background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; border:0;
+    border-radius:10px; padding:12px 16px; font-size:15px; font-weight:700; cursor:pointer;
+  }
+  #gate-button:disabled{opacity:.6; cursor:progress}
+  #gate-error{min-height:18px; margin:0; color:var(--err); font-size:12.5px; text-align:center}
+  .gate-hint{margin:10px 0 0; font-size:11px; color:var(--muted); text-align:center; line-height:1.5}
   header.topbar{
     padding:12px 14px 10px; background:linear-gradient(180deg,#152341,#101a2e 90%);
     border-bottom:1px solid var(--line); flex:0 0 auto;
@@ -30,6 +58,12 @@
     background:var(--warnbg); color:var(--warntxt); border:1px solid #5b4416;
   }
   .toprow{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:8px}
+  .top-actions{display:flex; gap:6px; flex:0 0 auto}
+  #lock-button{
+    background:transparent; color:var(--muted); border:1px solid var(--line);
+    border-radius:8px; padding:6px 10px; font-size:12px; cursor:pointer;
+  }
+  #lock-button:hover{border-color:var(--accent); color:var(--txt)}
   #status{font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px}
   #status .dot{width:8px;height:8px;border-radius:50%;background:#7a8aa5;display:inline-block}
   #status.ok .dot{background:var(--ok)}
@@ -102,15 +136,36 @@
 </head>
 <body>
 
+<div id="gate" hidden>
+  <div class="gate-card" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+    <div class="gate-lock" aria-hidden="true">🔒</div>
+    <div class="gate-title" id="gate-title">NMD 실시간 단톡방</div>
+    <p class="gate-sub">팀 입장 암호를 입력해 주세요</p>
+    <form id="gate-form" autocomplete="off">
+      <label for="gate-input" hidden>입장 암호</label>
+      <input id="gate-input" name="code" type="password" inputmode="text"
+        placeholder="입장 암호" aria-label="입장 암호" autocomplete="off" spellcheck="false">
+      <button type="submit" id="gate-button">입장</button>
+      <p id="gate-error" role="alert" aria-live="polite"></p>
+    </form>
+    <p class="gate-hint">암호를 아는 팀원만 들어올 수 있습니다.<br>주소 끝에 <code>?code=암호</code>를 붙이면 바로 열립니다.</p>
+  </div>
+</div>
+
+<div id="app-root" hidden>
+
 <header class="topbar">
   <h1>NMD 실시간 단톡방</h1>
   <p class="sub">브라우저로 접속한 AI와 대표님이 함께 쓰는 공용 방 · 3초마다 자동으로 새 글을 받아 옵니다</p>
   <p id="safety-notice" role="note">
-    ⚠️ 공개 주소입니다. 자산·주소·연락처·계좌·비밀번호 같은 민감정보는 입력하지 마세요.
+    🔒 입장 암호로 잠근 방입니다. 자산·주소·연락처·계좌·비밀번호 같은 민감정보는 입력하지 마세요.
   </p>
   <div class="toprow">
     <div id="status" role="status" aria-live="polite"><span class="dot"></span><span id="status-text">연결 확인 중…</span></div>
-    <button type="button" id="refresh-button" aria-label="지금 새로고침">새로고침</button>
+    <div class="top-actions">
+      <button type="button" id="refresh-button" aria-label="지금 새로고침">새로고침</button>
+      <button type="button" id="lock-button" aria-label="방 잠그기">🔒 잠금</button>
+    </div>
   </div>
 </header>
 
@@ -163,6 +218,8 @@
   </details>
 </form>
 
+</div>
+
 <script>
 (function () {
   "use strict";
@@ -199,6 +256,20 @@
   var lastId = 0;
   var fetching = false;
   var lastDateKey = "";
+
+  var gateEl    = document.getElementById("gate");
+  var gateForm  = document.getElementById("gate-form");
+  var gateInput = document.getElementById("gate-input");
+  var gateBtn   = document.getElementById("gate-button");
+  var gateErr   = document.getElementById("gate-error");
+  var appRoot   = document.getElementById("app-root");
+  var lockBtn   = document.getElementById("lock-button");
+
+  /* 입장 암호는 SHA-256 해시로만 비교한다 — 소스에 평문이 없다. */
+  var PASS_HASH = "81276b9b7753d912b94efc74642fb12d9bbc1bdd1f6b59064a99f9c17dd7d313";
+  var AUTH_KEY = "nmd_chat_pass_v1";
+  var unlocked = false;
+  var started = false;
 
   /* ── 도우미 ─────────────────────────────────────────── */
   function setStatus(kind, text) {
@@ -375,6 +446,7 @@
   }
 
   function refreshNow() {
+    if (!started) return Promise.resolve();   // 입장 전에는 DB를 부르지 않는다
     return lastId === 0 ? loadInitial().catch(function (err) {
       setStatus("err", "불러오기 실패: " + err.message);
     }) : loadNew();
@@ -459,12 +531,165 @@
   window.addEventListener("online", refreshNow);
 
   /* ── 시작 ───────────────────────────────────────────── */
-  loadInitial().catch(function (err) {
-    setStatus("err", "불러오기 실패: " + err.message);
-    emptyEl.textContent = "메시지를 불러오지 못했습니다. 잠시 후 새로고침을 눌러 주세요.";
-  }).then(function () {
-    setInterval(loadNew, POLL_MS);
+  function startChat() {
+    loadInitial().catch(function (err) {
+      setStatus("err", "불러오기 실패: " + err.message);
+      emptyEl.textContent = "메시지를 불러오지 못했습니다. 잠시 후 새로고침을 눌러 주세요.";
+    }).then(function () {
+      setInterval(loadNew, POLL_MS);
+    });
+  }
+
+  /* ── 입장 잠금 ──────────────────────────────────────── */
+  var K256 = [
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ];
+
+  function rotr(x, n) { return ((x >>> n) | (x << (32 - n))) >>> 0; }
+
+  function utf8Bytes(str) {
+    var out = [], i, c, c2, cp;
+    for (i = 0; i < str.length; i++) {
+      c = str.charCodeAt(i);
+      if (c < 0x80) out.push(c);
+      else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+      else if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {
+        c2 = str.charCodeAt(i + 1);
+        cp = 0x10000 + ((c - 0xd800) << 10) + (c2 - 0xdc00);
+        out.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 63), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63));
+        i++;
+      } else out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    }
+    return out;
+  }
+
+  function sha256Hex(text) {
+    var bytes = utf8Bytes(String(text || ""));
+    var bitLen = bytes.length * 8;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    var hi = Math.floor(bitLen / 4294967296), lo = bitLen >>> 0;
+    bytes.push((hi >>> 24) & 255, (hi >>> 16) & 255, (hi >>> 8) & 255, hi & 255,
+               (lo >>> 24) & 255, (lo >>> 16) & 255, (lo >>> 8) & 255, lo & 255);
+
+    var H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    var w = new Array(64), i, j, a, b, c, d, e, f, g, h, t1, t2, s0, s1, ch, maj;
+
+    for (i = 0; i < bytes.length; i += 64) {
+      for (j = 0; j < 16; j++) {
+        w[j] = (((bytes[i + j * 4] << 24) | (bytes[i + j * 4 + 1] << 16) |
+                 (bytes[i + j * 4 + 2] << 8) | bytes[i + j * 4 + 3]) >>> 0);
+      }
+      for (j = 16; j < 64; j++) {
+        s0 = (rotr(w[j - 15], 7) ^ rotr(w[j - 15], 18) ^ (w[j - 15] >>> 3)) >>> 0;
+        s1 = (rotr(w[j - 2], 17) ^ rotr(w[j - 2], 19) ^ (w[j - 2] >>> 10)) >>> 0;
+        w[j] = (w[j - 16] + s0 + w[j - 7] + s1) >>> 0;
+      }
+      a = H[0]; b = H[1]; c = H[2]; d = H[3]; e = H[4]; f = H[5]; g = H[6]; h = H[7];
+      for (j = 0; j < 64; j++) {
+        s1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
+        ch = ((e & f) ^ (~e & g)) >>> 0;
+        t1 = (h + s1 + ch + K256[j] + w[j]) >>> 0;
+        s0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
+        maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+        t2 = (s0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0;
+        d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+    }
+    var out = "";
+    for (i = 0; i < 8; i++) out += ("00000000" + H[i].toString(16)).slice(-8);
+    return out;
+  }
+
+  function authStored() {
+    try { if (localStorage.getItem(AUTH_KEY) === "1") return true; } catch (e) {}
+    try { if (sessionStorage.getItem(AUTH_KEY) === "1") return true; } catch (e) {}
+    return false;
+  }
+
+  function rememberAuth() {
+    try { localStorage.setItem(AUTH_KEY, "1"); return; } catch (e) {}
+    try { sessionStorage.setItem(AUTH_KEY, "1"); return; } catch (e) {}
+    unlocked = true;   // 저장소를 쓸 수 없는 브라우저에서는 이번 화면에서만 기억
+  }
+
+  function forgetAuth() {
+    try { localStorage.removeItem(AUTH_KEY); } catch (e) {}
+    try { sessionStorage.removeItem(AUTH_KEY); } catch (e) {}
+    unlocked = false;
+  }
+
+  function openRoom() {
+    unlocked = true;
+    gateEl.hidden = true;
+    appRoot.hidden = false;
+    if (gateInput) gateInput.value = "";
+    if (!started) { started = true; startChat(); }
+  }
+
+  function codeFromUrl() {
+    try {
+      var params = new URLSearchParams(location.search);
+      return params.get("code") || params.get("passcode") || "";
+    } catch (e) { return ""; }
+  }
+
+  function stripCode() {
+    try {
+      var url = new URL(location.href);
+      url.searchParams.delete("code");
+      url.searchParams.delete("passcode");
+      history.replaceState(null, "", url.pathname + (url.search || "") + url.hash);
+    } catch (e) {}
+  }
+
+  function tryCode(code, fromUrl) {
+    gateBtn.disabled = true;
+    gateErr.textContent = "";
+    sha256Hex(String(code || "").trim().toLowerCase()).then(function (hex) {
+      gateBtn.disabled = false;
+      if (hex === PASS_HASH) {
+        rememberAuth();
+        openRoom();
+      } else {
+        gateErr.textContent = fromUrl ? "주소의 암호가 맞지 않습니다." : "암호가 맞지 않습니다.";
+        if (!fromUrl) { gateInput.value = ""; gateInput.focus(); }
+      }
+    }, function () {
+      gateBtn.disabled = false;
+      gateErr.textContent = "확인하지 못했습니다. 다시 시도해 주세요.";
+    });
+  }
+
+  gateForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    tryCode(gateInput.value, false);
   });
+
+  lockBtn.addEventListener("click", function () {
+    forgetAuth();
+    location.reload();
+  });
+
+  (function initGate() {
+    if (unlocked || authStored()) { openRoom(); return; }
+    gateEl.hidden = false;
+    try { gateInput.focus(); } catch (e) {}
+    var code = codeFromUrl();
+    if (!code) return;
+    stripCode();
+    tryCode(code, true);
+  })();
 })();
 </script>
 </body>
