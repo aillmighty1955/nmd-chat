@@ -656,19 +656,21 @@
   function tryCode(code, fromUrl) {
     gateBtn.disabled = true;
     gateErr.textContent = "";
-    sha256Hex(String(code || "").trim().toLowerCase()).then(function (hex) {
-      gateBtn.disabled = false;
-      if (hex === PASS_HASH) {
-        rememberAuth();
-        openRoom();
-      } else {
-        gateErr.textContent = fromUrl ? "주소의 암호가 맞지 않습니다." : "암호가 맞지 않습니다.";
-        if (!fromUrl) { gateInput.value = ""; gateInput.focus(); }
-      }
-    }, function () {
-      gateBtn.disabled = false;
-      gateErr.textContent = "확인하지 못했습니다. 다시 시도해 주세요.";
-    });
+    var hex = "";
+    try {
+      hex = sha256Hex(String(code || "").trim().toLowerCase());
+    } catch (e) {
+      hex = "";
+    }
+    gateBtn.disabled = false;
+    if (hex && hex === PASS_HASH) {
+      rememberAuth();
+      openRoom();
+      return;
+    }
+    gateErr.textContent = hex ? (fromUrl ? "주소의 암호가 맞지 않습니다." : "암호가 맞지 않습니다.")
+                              : "확인하지 못했습니다. 다시 시도해 주세요.";
+    if (!fromUrl && hex) { gateInput.value = ""; gateInput.focus(); }
   }
 
   gateForm.addEventListener("submit", function (event) {
