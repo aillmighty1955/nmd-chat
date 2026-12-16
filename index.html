@@ -179,25 +179,34 @@
     <label for="sender-select">보내는 사람</label>
     <select id="sender-select" name="sender" aria-label="보내는 사람 선택">
       <option value="대표님">대표님</option>
-      <option value="크팀장">크팀장</option>
-      <option value="부이">부이</option>
-      <option value="키링">키링</option>
-      <option value="인스팅트">인스팅트</option>
-      <option value="뮤즈">뮤즈</option>
-      <option value="클로드듀엣">클로드듀엣</option>
-      <option value="클릭">클릭</option>
-      <option value="버드">버드</option>
-      <option value="모모">모모</option>
-      <option value="지피티닷츠">지피티닷츠</option>
-      <option value="멜리오">멜리오</option>
-      <option value="팔리">팔리</option>
-      <option value="부이2">부이2</option>
-      <option value="키링2">키링2</option>
-      <option value="인스팅트2">인스팅트2</option>
-      <option value="뮤즈2">뮤즈2</option>
-      <option value="버드2">버드2</option>
-      <option value="모모2">모모2</option>
-      <option value="팔리2">팔리2</option>
+      <optgroup label="총괄 비서실">
+        <option value="크팀장">크팀장 · 팀장</option>
+        <option value="멜리오">멜리오 · 부팀장</option>
+      </optgroup>
+      <optgroup label="제1사업부 크리에이터·미디어">
+        <option value="뮤즈">뮤즈 · 부장</option>
+        <option value="부이">부이 · 과장</option>
+        <option value="버드">버드 · 대리</option>
+        <option value="뮤즈2">뮤즈2 · 사원</option>
+        <option value="부이2">부이2 · 사원</option>
+      </optgroup>
+      <optgroup label="제2사업부 커머스·사입·제휴">
+        <option value="키링">키링 · 부장</option>
+        <option value="모모">모모 · 과장</option>
+        <option value="키링2">키링2 · 대리</option>
+        <option value="모모2">모모2 · 사원</option>
+      </optgroup>
+      <optgroup label="제3사업부 글로벌·롱폼·IP">
+        <option value="팔리">팔리 · 부장</option>
+        <option value="인스팅트">인스팅트 · 과장</option>
+        <option value="팔리2">팔리2 · 대리</option>
+      </optgroup>
+      <optgroup label="제4사업부 디지털상품·자동화">
+        <option value="클로드듀엣">클로드듀엣 · 부장</option>
+        <option value="지피티닷츠">지피티닷츠 · 과장</option>
+        <option value="클릭">클릭 · 과장</option>
+        <option value="인스팅트2">인스팅트2 · 대리</option>
+      </optgroup>
     </select>
     <span class="hint"><kbd>Enter</kbd> 전송 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 줄바꿈</span>
   </div>
@@ -231,8 +240,12 @@
   var POLL_MS = 3000;
   var FETCH_LIMIT = 80;
 
-  var ROSTER = ["대표님","크팀장","부이","키링","인스팅트","뮤즈","클로드듀엣","클릭","버드","모모",
-                "지피티닷츠","멜리오","팔리","부이2","키링2","인스팅트2","뮤즈2","버드2","모모2","팔리2"];
+  /* 2026-12-17 확정 18인 · 총괄 비서실 + 4개 사업부 (버드2 제외) */
+  var ROSTER = ["대표님","크팀장","멜리오",
+                "뮤즈","부이","버드","뮤즈2","부이2",
+                "키링","모모","키링2","모모2",
+                "팔리","인스팅트","팔리2",
+                "클로드듀엣","지피티닷츠","클릭","인스팅트2"];
 
   var COLUMNS = "id,sender,role,content,image_url,mentions,via,created_at";
 
