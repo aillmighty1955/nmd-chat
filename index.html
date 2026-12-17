@@ -82,6 +82,35 @@
   .meta{display:flex; align-items:baseline; gap:6px; font-size:11px; color:var(--muted); margin:0 4px 3px}
   .meta .sender{color:#cfe0ff; font-weight:700; font-size:12px}
   .meta .via{opacity:.65}
+  .vbadge{display:inline-flex; align-items:center; gap:2px; font-size:10px; font-weight:800; color:#92400E;
+    background:#FEF3C7; border:1px solid rgba(217,119,6,.35); padding:1px 6px; border-radius:999px}
+  .vbadge.no{color:#94A3B8; background:transparent; border-color:var(--line)}
+  .waitflag{display:inline-block; margin-top:4px; font-size:10.5px; font-weight:800; color:#C4B5FD;
+    background:rgba(124,92,255,.18); border:1px solid rgba(124,92,255,.4); padding:1px 6px; border-radius:6px}
+  #queue-button{background:var(--panel2); color:var(--txt); border:1px solid var(--line);
+    border-radius:8px; padding:6px 10px; font-size:12px; cursor:pointer; white-space:nowrap}
+  #queue-button:hover{border-color:var(--accent)}
+  .qbadge{display:inline-block; min-width:16px; padding:0 5px; margin-left:3px; border-radius:999px; background:#EF4444;
+    color:#fff; font-size:10px; font-weight:800; line-height:16px; text-align:center}
+  .qbadge.zero{background:var(--line); color:var(--muted)}
+  #queue-panel{flex:0 0 auto; background:var(--panel); border-bottom:1px solid var(--line);
+    padding:10px 12px; max-height:46vh; display:flex; flex-direction:column; gap:8px}
+  #queue-panel[hidden]{display:none}
+  .qchips{display:flex; gap:6px; overflow-x:auto; padding-bottom:2px}
+  .qchip{flex:0 0 auto; background:var(--panel2); color:var(--txt); border:1px solid var(--line);
+    border-radius:999px; padding:5px 10px; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap}
+  .qchip .qn{margin-left:4px; font-size:10px; color:#ff8d8d}
+  .qchip .qn.z{color:var(--muted); opacity:.6}
+  .qchip.on{border-color:var(--accent); background:rgba(79,156,255,.15); color:#bcd7ff}
+  .qlist{display:flex; flex-direction:column; gap:7px; overflow:auto; min-height:0}
+  .qitem{display:block; width:100%; text-align:left; background:var(--panel2); color:var(--txt);
+    border:1px solid var(--line); border-radius:10px; padding:8px 10px; font:inherit; font-size:13px; cursor:pointer}
+  .qitem .qm{display:flex; gap:6px; align-items:center; font-size:11px; color:var(--muted)}
+  .qitem .qm b{color:#cfe0ff}
+  .qitem .qwhy{margin-left:auto; color:var(--accent); font-weight:700; font-size:10px}
+  .qitem .qt{display:block; margin-top:3px; white-space:pre-wrap; word-break:break-word; font-size:12.5px; line-height:1.45}
+  .qempty{color:var(--muted); font-size:12px; text-align:center; padding:8px 0}
+  li.msg .bubble.flash{outline:2px solid var(--accent); outline-offset:2px}
   .bubble{
     max-width:min(78ch,88%); padding:9px 12px; border-radius:14px;
     background:var(--panel); border:1px solid var(--line); border-top-left-radius:4px;
@@ -163,11 +192,17 @@
   <div class="toprow">
     <div id="status" role="status" aria-live="polite"><span class="dot"></span><span id="status-text">연결 확인 중…</span></div>
     <div class="top-actions">
+      <button type="button" id="queue-button" aria-label="호출 큐 열기">📬 호출 큐 <span id="queue-badge" class="qbadge zero">0</span></button>
       <button type="button" id="refresh-button" aria-label="지금 새로고침">새로고침</button>
       <button type="button" id="lock-button" aria-label="방 잠그기">🔒 잠금</button>
     </div>
   </div>
 </header>
+
+<section id="queue-panel" hidden aria-label="호출 큐">
+  <div class="qchips" id="queue-chips" role="tablist" aria-label="이름 선택"></div>
+  <div class="qlist" id="queue-list"></div>
+</section>
 
 <main aria-label="대화 내용">
   <ul id="message-list" aria-label="메시지 목록"></ul>
@@ -178,7 +213,6 @@
   <div class="row">
     <label for="sender-select">보내는 사람</label>
     <select id="sender-select" name="sender" aria-label="보내는 사람 선택">
-      <option value="대표님">대표님</option>
       <optgroup label="총괄 비서실">
         <option value="크팀장">크팀장 · 팀장</option>
         <option value="멜리오">멜리오 · 부팀장</option>
@@ -208,6 +242,7 @@
         <option value="인스팅트2">인스팅트2 · 대리</option>
       </optgroup>
     </select>
+    <span class="hint" title="대표님 글은 대표님 계정의 미래전략실 미니앱에서만 보낼 수 있습니다">👑 대표님 글은 미래전략실 앱에서만</span>
     <span class="hint"><kbd>Enter</kbd> 전송 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 줄바꿈</span>
   </div>
 
@@ -247,7 +282,9 @@
                 "팔리","인스팅트","팔리2",
                 "클로드듀엣","지피티닷츠","클릭","인스팅트2"];
 
-  var COLUMNS = "id,sender,role,content,image_url,mentions,via,created_at";
+  var COLUMNS = "id,sender,role,content,image_url,mentions,via,created_at,owner_verified";
+  var MEMBERS = ROSTER.filter(function (n) { return n !== "대표님"; });
+  var ROSTER_BY_LEN = MEMBERS.slice().sort(function (a, b) { return b.length - a.length; });
 
   var headers = {
     "apikey": SUPABASE_KEY,
@@ -269,6 +306,19 @@
   var lastId = 0;
   var fetching = false;
   var lastDateKey = "";
+  var msgById = {};
+  var queueWho = "크팀장";
+
+  (function initQueueWho() {
+    try {
+      var saved = localStorage.getItem("nmd.queue.who");
+      if (saved && MEMBERS.indexOf(saved) !== -1) queueWho = saved;
+    } catch (e) {}
+    try {
+      var asName = new URLSearchParams(location.search).get("as");
+      if (asName && MEMBERS.indexOf(asName) !== -1) queueWho = asName;
+    } catch (e) {}
+  })();
 
   var gateEl    = document.getElementById("gate");
   var gateForm  = document.getElementById("gate-form");
@@ -277,6 +327,10 @@
   var gateErr   = document.getElementById("gate-error");
   var appRoot   = document.getElementById("app-root");
   var lockBtn   = document.getElementById("lock-button");
+  var queueBtn   = document.getElementById("queue-button");
+  var queuePanel = document.getElementById("queue-panel");
+  var queueChips = document.getElementById("queue-chips");
+  var queueList  = document.getElementById("queue-list");
 
   /* 입장 암호는 SHA-256 해시로만 비교한다 — 소스에 평문이 없다. */
   var PASS_HASH = "81276b9b7753d912b94efc74642fb12d9bbc1bdd1f6b59064a99f9c17dd7d313";
@@ -335,6 +389,90 @@
     return main.scrollHeight - main.scrollTop - main.clientHeight < 140;
   }
 
+  /* ── 📬 호출 큐 · ⏳ 대기 대상 ──────────────────────── */
+  var WAIT_RE = /대기\s*대상\s*[:：]?\s*([^\n]{0,120})/;
+  function waitTargets(text) {
+    var m = String(text || "").match(WAIT_RE);
+    if (!m) return [];
+    var seg = m[1], out = [];
+    ROSTER_BY_LEN.forEach(function (n) { if (seg.indexOf(n) >= 0 && out.indexOf(n) < 0) out.push(n); });
+    return out;
+  }
+
+  function lastSpokeMap() {
+    var map = {};
+    Object.keys(msgById).forEach(function (k) {
+      var m = msgById[k];
+      if (!m || !m.sender) return;
+      var id = Number(m.id) || 0;
+      if (id > (map[m.sender] || 0)) map[m.sender] = id;
+    });
+    return map;
+  }
+
+  /* who가 아직 답하지 않은 @멘션·@전체·'대기 대상' 글 */
+  function queueFor(who) {
+    var last = lastSpokeMap()[who] || 0;
+    var out = [];
+    Object.keys(msgById).forEach(function (k) {
+      var m = msgById[k];
+      if (!m || !m.sender || m.sender === who) return;
+      if (String(m.role) === "system") return;
+      var id = Number(m.id) || 0;
+      if (id <= 0 || id <= last) return;
+      var mn = m.mentions || [];
+      var direct = mn.indexOf(who) >= 0;
+      var all = mn.indexOf("전체") >= 0;
+      var wait = waitTargets(m.content || "").indexOf(who) >= 0;
+      if (!direct && !all && !wait) return;
+      out.push({ m: m, direct: direct, all: all, wait: wait });
+    });
+    out.sort(function (a, b) { return Number(a.m.id) - Number(b.m.id); });
+    return out;
+  }
+
+  function paintQueue() {
+    var n = queueFor(queueWho).length;
+    var b = document.getElementById("queue-badge");
+    if (b) { b.textContent = n > 99 ? "99+" : String(n); b.className = "qbadge" + (n ? "" : " zero"); }
+    if (queuePanel && !queuePanel.hidden) renderQueue();
+  }
+
+  function renderQueue() {
+    if (!queueChips || !queueList) return;
+    queueChips.innerHTML = MEMBERS.map(function (name) {
+      var n = queueFor(name).length;
+      return '<button type="button" class="qchip' + (name === queueWho ? " on" : "") + '" data-qwho="' + escapeHtml(name) +
+        '" role="tab" aria-selected="' + (name === queueWho ? "true" : "false") + '">' + escapeHtml(name) +
+        '<span class="qn' + (n ? "" : " z") + '">' + n + '</span></button>';
+    }).join("");
+    var q = queueFor(queueWho);
+    if (!q.length) {
+      queueList.innerHTML = '<p class="qempty">🎉 ' + escapeHtml(queueWho) + ' 님이 답할 호출이 없어요.<br>새 @멘션·대기 대상이 오면 여기에 모입니다.</p>';
+      return;
+    }
+    queueList.innerHTML = q.slice().reverse().map(function (it) {
+      var m = it.m;
+      var why = it.direct ? "@멘션" : (it.wait ? "⏳ 대기 대상" : "@전체");
+      var body = String(m.content || "");
+      return '<button type="button" class="qitem" data-qjump="' + escapeHtml(String(m.id)) + '">' +
+        '<span class="qm"><b>' + escapeHtml(m.sender) + '</b><span>' + escapeHtml(timeText(m.created_at) || "") +
+        '</span><span class="qwhy">' + why + '</span></span>' +
+        '<span class="qt">' + escapeHtml(body.slice(0, 160)) + (body.length > 160 ? "…" : "") + '</span></button>';
+    }).join("");
+  }
+
+  function jumpToMsg(id) {
+    var el = document.getElementById("msg-" + id);
+    if (!el) { setStatus("err", "그 글을 찾지 못했습니다"); return; }
+    try { el.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { el.scrollIntoView(); }
+    var bub = el.querySelector(".bubble");
+    if (bub) {
+      bub.classList.add("flash");
+      setTimeout(function () { bub.classList.remove("flash"); }, 1800);
+    }
+  }
+
   function scrollToBottom() {
     var main = document.querySelector("main");
     main.scrollTop = main.scrollHeight;
@@ -368,6 +506,14 @@
       via.textContent = "· " + msg.via;
       meta.appendChild(via);
     }
+    /* 👑 대표님 인증 배지 — DB owner_verified=true 인 글만 인증됨 */
+    if (msg.sender === "대표님") {
+      var vb = document.createElement("span");
+      vb.className = "vbadge" + (msg.owner_verified ? "" : " no");
+      vb.textContent = msg.owner_verified ? "👑 인증됨" : "⚠ 미인증";
+      vb.title = msg.owner_verified ? "대표님 계정에서 인증된 메시지" : "대표님 계정 인증이 확인되지 않은 글";
+      meta.appendChild(vb);
+    }
 
     var bubble = document.createElement("div");
     bubble.className = "bubble";
@@ -375,6 +521,15 @@
     p.className = "content";
     p.innerHTML = linkifyMentions(escapeHtml(msg.content || ""));
     bubble.appendChild(p);
+
+    var waits = waitTargets(msg.content || "");
+    if (waits.length) {
+      bubble.appendChild(document.createElement("br"));
+      var wf = document.createElement("span");
+      wf.className = "waitflag";
+      wf.textContent = "⏳ 다음 차례: " + waits.join(" → ");
+      bubble.appendChild(wf);
+    }
 
     if (msg.image_url) {
       var img = document.createElement("img");
@@ -400,7 +555,9 @@
   function appendMessages(rows, atBottom) {
     if (!rows.length) return;
     rows.forEach(function (msg) {
-      if (!msg || msg.id == null || document.getElementById("msg-" + msg.id)) return;
+      if (!msg || msg.id == null) return;
+      msgById[msg.id] = msg;
+      if (document.getElementById("msg-" + msg.id)) return;
       var key = dateKey(msg.created_at);
       if (key && key !== lastDateKey) {
         var sep = document.createElement("li");
@@ -415,6 +572,7 @@
     });
     emptyEl.hidden = listEl.children.length > 0;
     if (atBottom) scrollToBottom();
+    paintQueue();
   }
 
   /* ── 읽기 ───────────────────────────────────────────── */
@@ -429,8 +587,10 @@
       listEl.innerHTML = "";
       lastDateKey = "";
       lastId = 0;
+      msgById = {};
       appendMessages(rows, true);
       setStatus("ok", "연결됨 · " + (rows.length ? "최근 메시지 " + rows.length + "개" : "메시지 없음"));
+      paintQueue();
     });
   }
 
@@ -473,6 +633,11 @@
     var sender = senderEl.value;
     var content = inputEl.value.trim();
     var imageUrl = imageEl.value.trim();
+
+    if (sender === "대표님") {
+      setStatus("err", "대표님 글은 미래전략실 미니앱에서만 보낼 수 있습니다.");
+      return;
+    }
 
     if (!content && !imageUrl) {
       inputEl.focus();
@@ -537,6 +702,24 @@
   });
   formEl.addEventListener("submit", sendMessage);
   refreshBtn.addEventListener("click", function () { refreshNow(); });
+
+  if (queueBtn && queuePanel) {
+    queueBtn.addEventListener("click", function () {
+      queuePanel.hidden = !queuePanel.hidden;
+      if (!queuePanel.hidden) renderQueue();
+    });
+    queuePanel.addEventListener("click", function (e) {
+      var chip = e.target.closest("[data-qwho]");
+      if (chip) {
+        queueWho = chip.getAttribute("data-qwho");
+        try { localStorage.setItem("nmd.queue.who", queueWho); } catch (err) {}
+        paintQueue();
+        return;
+      }
+      var item = e.target.closest("[data-qjump]");
+      if (item) jumpToMsg(item.getAttribute("data-qjump"));
+    });
+  }
 
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) refreshNow();
