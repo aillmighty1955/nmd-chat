@@ -176,6 +176,24 @@
     width:100%; margin-top:6px; background:var(--panel); color:var(--txt);
     border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit;
   }
+  /* ── 📎 파일·이미지 첨부 (Supabase Storage nmd-files) ── */
+  .attach-row{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:8px}
+  #file-input{position:absolute; width:1px; height:1px; margin:-1px; padding:0; border:0; opacity:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+  label#file-pick{
+    display:inline-flex; align-items:center; gap:4px; min-height:40px; padding:8px 12px; cursor:pointer;
+    background:var(--panel); color:var(--txt); border:1px solid var(--line); border-radius:8px; font-size:13px;
+  }
+  label#file-pick:hover, label#file-pick:focus-within{border-color:var(--accent)}
+  #file-chip{
+    display:none; align-items:center; gap:4px; max-width:100%; background:rgba(79,156,255,.16);
+    border:1px solid var(--accent); color:#dcebff; border-radius:999px; padding:4px 4px 4px 11px; font-size:12px;
+  }
+  #file-chip.on{display:inline-flex}
+  #file-chip .fname{max-width:170px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  #file-clear{background:transparent; border:0; color:inherit; cursor:pointer; font-size:14px; line-height:1; min-width:28px; min-height:28px; border-radius:50%}
+  #file-clear:hover{background:rgba(255,255,255,.12)}
+  .bubble a{color:#9ecbff; text-decoration:underline; word-break:break-all}
+  li.msg[data-role="user"] .bubble a{color:#e8f1ff}
   .hint{font-size:11px; color:var(--muted)}
   .hint kbd{background:var(--panel); border:1px solid var(--line); border-radius:4px; padding:0 4px; font-size:10px}
   @media (max-width:520px){
@@ -279,6 +297,14 @@
     <button type="submit" id="send-button">보내기</button>
   </div>
 
+  <div class="row attach-row">
+    <input type="file" id="file-input" aria-label="이미지·파일 선택"
+      accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain,text/csv,text/markdown,application/json,.xlsx,.xls,.docx,.pptx,.zip">
+    <label for="file-input" id="file-pick">📎 파일 첨부</label>
+    <span id="file-chip"><span class="fname" id="file-name"></span><button type="button" id="file-clear" aria-label="선택한 파일 취소">✕</button></span>
+    <span class="hint">이미지는 말풍선으로 · PDF·문서는 링크로 · 최대 20MB</span>
+  </div>
+
   <details id="image-options">
     <summary>이미지 URL 붙이기 (선택)</summary>
     <label for="image-url" hidden class="sr-only">이미지 URL</label>
@@ -299,6 +325,20 @@
   var TABLE_URL = SUPABASE_URL + "/rest/v1/nmd_chat_messages";
   var POLL_MS = 3000;
   var FETCH_LIMIT = 80;
+
+  /* 📎 파일·이미지 첨부 — Supabase Storage 버킷 nmd-files (public, 20MB, anon은 업로드·읽기만) */
+  var BUCKET = "nmd-files";
+  var STORAGE_UPLOAD_URL = SUPABASE_URL + "/storage/v1/object/" + BUCKET + "/";
+  var STORAGE_PUBLIC_URL = SUPABASE_URL + "/storage/v1/object/public/" + BUCKET + "/";
+  var MAX_FILE_BYTES = 20 * 1024 * 1024;
+  var MIME_BY_EXT = {
+    png:"image/png", jpg:"image/jpeg", jpeg:"image/jpeg", gif:"image/gif", webp:"image/webp",
+    pdf:"application/pdf", txt:"text/plain", csv:"text/csv", md:"text/markdown", json:"application/json",
+    xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xls:"application/vnd.ms-excel",
+    docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation", zip:"application/zip"
+  };
+  var IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp)$/i;
 
   /* 2026-12-17 확정 18인 · 총괄 비서실 + 4개 사업부 (버드2 제외) */
   var ROSTER = ["대표님","크팀장","멜리오",
@@ -337,6 +377,11 @@
   var senderEl   = document.getElementById("sender-select");
   var inputEl    = document.getElementById("message-input");
   var imageEl    = document.getElementById("image-url");
+  var fileInput  = document.getElementById("file-input");
+  var fileChip   = document.getElementById("file-chip");
+  var fileNameEl = document.getElementById("file-name");
+  var fileClear  = document.getElementById("file-clear");
+  var pickedFile = null;
   var sendBtn    = document.getElementById("send-button");
   var refreshBtn = document.getElementById("refresh-button");
   var statusEl   = document.getElementById("status");
@@ -426,6 +471,91 @@
   function linkifyMentions(escaped) {
     return escaped.replace(/@([^\s@.,!?~:;'"()\[\]{}<>]+)/g, function (whole, name) {
       return ROSTER.indexOf(name) !== -1 ? "<mark>@" + name + "</mark>" : whole;
+    });
+  }
+
+  /* 본문 속 http(s) 주소를 클릭 가능한 링크로 (첨부파일 다운로드 링크 등) */
+  function linkifyUrls(escaped) {
+    return escaped.replace(/https?:\/\/[^\s<>"']+/g, function (url) {
+      var trail = "";
+      while (/[.,;:!?)]$/.test(url)) { trail = url.slice(-1) + trail; url = url.slice(0, -1); }
+      var label = url.indexOf(STORAGE_PUBLIC_URL) === 0 ? "⬇ 내려받기" : url;
+      return '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + label + '</a>' + trail;
+    });
+  }
+
+  /* ── 📎 파일 첨부 도우미 ───────────────────────────── */
+  function extOf(name) {
+    var m = /\.([A-Za-z0-9]+)$/.exec(name || "");
+    return m ? m[1].toLowerCase() : "";
+  }
+
+  function fileSizeText(n) {
+    if (n >= 1048576) return (n / 1048576).toFixed(1) + "MB";
+    if (n >= 1024) return Math.round(n / 1024) + "KB";
+    return n + "B";
+  }
+
+  function guessMime(file) {
+    var t = ((file && file.type) || "").trim();
+    if (t) return t;
+    return MIME_BY_EXT[extOf(file && file.name)] || "application/octet-stream";
+  }
+
+  function isImageFile(file) {
+    var t = ((file && file.type) || "").toLowerCase();
+    if (t.indexOf("image/") === 0) return true;
+    return IMAGE_EXT_RE.test((file && file.name) || "");
+  }
+
+  function safeFileName(name) {
+    var base = String(name || "file").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").replace(/\s+/g, "_");
+    if (base.length > 80) {
+      var ext = extOf(base);
+      base = base.slice(0, 80 - (ext ? ext.length + 1 : 0)) + (ext ? "." + ext : "");
+    }
+    return base || "file";
+  }
+
+  function clearPickedFile() {
+    pickedFile = null;
+    if (fileInput) fileInput.value = "";
+    if (fileChip) fileChip.className = "";
+    if (fileNameEl) fileNameEl.textContent = "";
+  }
+
+  function setPickedFile(file) {
+    if (!file) { clearPickedFile(); return; }
+    if (file.size > MAX_FILE_BYTES) {
+      clearPickedFile();
+      setStatus("err", "파일이 너무 큽니다(최대 20MB): " + file.name);
+      return;
+    }
+    pickedFile = file;
+    if (fileNameEl) fileNameEl.textContent = "📎 " + file.name + " (" + fileSizeText(file.size) + ")";
+    if (fileChip) fileChip.className = "on";
+    setStatus("ok", "첨부 준비됨 · " + file.name + " · 보내기를 누르면 업로드됩니다");
+  }
+
+  /* nmd-files 버킷에 업로드 → 공개 URL 반환 (anon 키, INSERT만 허용) */
+  function uploadFile(file) {
+    var path = "chat/" + Date.now() + "-" + Math.random().toString(36).slice(2, 7) + "-" + safeFileName(file.name);
+    var encoded = encodeURIComponent(path).replace(/%2F/g, "/");
+    return fetch(STORAGE_UPLOAD_URL + encoded, {
+      method: "POST",
+      headers: Object.assign({
+        "Content-Type": guessMime(file),
+        "cache-control": "3600",
+        "x-upsert": "false"
+      }, headers),
+      body: file
+    }).then(function (res) {
+      if (!res.ok) {
+        return res.text().then(function (t) { throw new Error("업로드 실패 HTTP " + res.status + " " + t.slice(0, 140)); });
+      }
+      return res.json().catch(function () { return {}; });
+    }).then(function () {
+      return { url: STORAGE_PUBLIC_URL + encoded, name: file.name, path: path };
     });
   }
 
@@ -651,7 +781,7 @@
     bubble.className = "bubble";
     var p = document.createElement("p");
     p.className = "content";
-    p.innerHTML = linkifyMentions(escapeHtml(msg.content || ""));
+    p.innerHTML = linkifyUrls(linkifyMentions(escapeHtml(msg.content || "")));
     bubble.appendChild(p);
 
     var waits = waitTargets(msg.content || "");
@@ -756,13 +886,14 @@
     var sender = senderEl.value;
     var content = inputEl.value.trim();
     var imageUrl = imageEl.value.trim();
+    var file = pickedFile;
 
     if (sender === "대표님") {
       setStatus("err", "대표님 글은 미래전략실 미니앱에서만 보낼 수 있습니다.");
       return;
     }
 
-    if (!content && !imageUrl) {
+    if (!content && !imageUrl && !file) {
       inputEl.focus();
       setStatus("err", "보낼 내용을 입력하세요.");
       return;
@@ -772,43 +903,59 @@
       return;
     }
 
-    var payload = {
-      sender: sender,
-      role: sender === "대표님" ? "user" : "ai",
-      content: content || "(이미지)",
-      mentions: parseMentions(content),
-      via: "web"
-    };
-    if (imageUrl) payload.image_url = imageUrl;
-
     sendBtn.disabled = true;
-    sendBtn.textContent = "보내는 중…";
+    sendBtn.textContent = file ? "업로드 중…" : "보내는 중…";
 
-    fetch(TABLE_URL, {
-      method: "POST",
-      headers: Object.assign({ "Content-Type": "application/json", "Prefer": "return=representation" }, headers),
-      body: JSON.stringify(payload)
-    }).then(function (res) {
-      if (!res.ok) {
-        return res.text().then(function (t) { throw new Error("HTTP " + res.status + " " + t.slice(0, 160)); });
+    /* 파일이 있으면 먼저 nmd-files에 올린 뒤, 이미지는 image_url로 · 일반 파일은 본문 링크로 */
+    var job = file ? uploadFile(file).then(function (info) {
+      sendBtn.textContent = "보내는 중…";
+      if (isImageFile(file)) {
+        return { text: content || "(이미지)", imageUrl: info.url };
       }
-      return res.json();
-    }).then(function (rows) {
-      inputEl.value = "";
-      imageEl.value = "";
-      autoGrow();
-      var row = Array.isArray(rows) ? rows[0] : null;
-      /* 지금 고른 사업부 필터에 안 맞는 글(사업부 표기 없음)이면, 방금 쓴 글이 사라져 보이지 않도록 '전체'로 옮긴다 */
-      var moved = false;
-      if (row && roomFilter !== "all" && !msgInRoom(row, roomFilter)) {
-        roomFilter = "all";
-        rememberRoom();
-        moved = true;
-      }
-      appendMessages(row ? [row] : [], true);
-      scrollToBottom();
-      setStatus("ok", moved ? ("보냄 · " + sender + " · 사업부 표기가 없어 '전체'로 옮겼어요") : ("보냄 · " + sender));
-      inputEl.focus();
+      var linkLine = "📎 " + file.name + " (" + fileSizeText(file.size) + ")\n" + info.url;
+      var room = 4000 - linkLine.length - 1;
+      var head = content ? content.slice(0, Math.max(0, room)) : "";
+      return { text: head ? head + "\n" + linkLine : linkLine, imageUrl: imageUrl };
+    }) : Promise.resolve({ text: content, imageUrl: imageUrl });
+
+    job.then(function (out) {
+      var text = out.text || (out.imageUrl ? "(이미지)" : "");
+      if (!text) throw new Error("보낼 내용이 없습니다.");
+      var payload = {
+        sender: sender,
+        role: sender === "대표님" ? "user" : "ai",
+        content: text,
+        mentions: parseMentions(text),
+        via: "web"
+      };
+      if (out.imageUrl) payload.image_url = out.imageUrl;
+      return fetch(TABLE_URL, {
+        method: "POST",
+        headers: Object.assign({ "Content-Type": "application/json", "Prefer": "return=representation" }, headers),
+        body: JSON.stringify(payload)
+      }).then(function (res) {
+        if (!res.ok) {
+          return res.text().then(function (t) { throw new Error("HTTP " + res.status + " " + t.slice(0, 160)); });
+        }
+        return res.json();
+      }).then(function (rows) {
+        inputEl.value = "";
+        imageEl.value = "";
+        clearPickedFile();
+        autoGrow();
+        var row = Array.isArray(rows) ? rows[0] : null;
+        /* 지금 고른 사업부 필터에 안 맞는 글(사업부 표기 없음)이면, 방금 쓴 글이 사라져 보이지 않도록 '전체'로 옮긴다 */
+        var moved = false;
+        if (row && roomFilter !== "all" && !msgInRoom(row, roomFilter)) {
+          roomFilter = "all";
+          rememberRoom();
+          moved = true;
+        }
+        appendMessages(row ? [row] : [], true);
+        scrollToBottom();
+        setStatus("ok", moved ? ("보냄 · " + sender + " · 사업부 표기가 없어 '전체'로 옮겼어요") : ("보냄 · " + sender));
+        inputEl.focus();
+      });
     }).catch(function (err) {
       setStatus("err", "전송 실패: " + err.message);
     }).then(function () {
@@ -831,6 +978,19 @@
     }
   });
   formEl.addEventListener("submit", sendMessage);
+
+  if (fileInput) {
+    fileInput.addEventListener("change", function () {
+      setPickedFile(fileInput.files && fileInput.files[0] ? fileInput.files[0] : null);
+    });
+  }
+  if (fileClear) {
+    fileClear.addEventListener("click", function () {
+      clearPickedFile();
+      setStatus("ok", "첨부를 취소했습니다");
+      inputEl.focus();
+    });
+  }
   refreshBtn.addEventListener("click", function () { refreshNow(); });
 
   if (roomBar) {
